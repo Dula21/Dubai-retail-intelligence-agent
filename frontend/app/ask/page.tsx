@@ -52,7 +52,7 @@ export default function AskPage() {
               <span className="pill pending">{res.intent.replace(/_/g, " ")}</span>
               {res.fallback_triggered && <span className="pill now">insufficient data</span>}
             </div>
-            <div dir={res.query_language === "ar" ? "rtl" : "ltr"}><Rich text={res.recommendation} /></div>
+            <div dir={res.query_language === "en" ? "ltr" : "rtl"}><Rich text={res.recommendation} /></div>
             {res.order_recommendations && res.order_recommendations.length > 0 && (
               <>
                 <h3>Order quantities (from the forecasting engine)</h3>

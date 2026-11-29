@@ -319,14 +319,58 @@ _FLAG_SENTENCES = {
 }
 
 
-def _caveat_sentences(r: dict) -> list[str]:
+# Arabic versions, used only in the code-written answer (the prompt DATA stays in English).
+# Modern Standard Arabic, not yet reviewed by a native Gulf speaker.
+_FLAG_SENTENCES_AR = {
+    "stock_snapshot_stale": "رقم المخزون عمره {age} يومًا",
+    "stock_projected_without_replenishment": "المخزون عند بداية الفترة مقدّر على افتراض عدم وصول أي توريدات",
+    "open_orders_unknown": "طلبات الشراء المفتوحة غير معروفة ومفترضة صفرًا",
+    "high_masked_share": "نفد مخزون هذا المنتج في أيام كثيرة من سجله، لذا تعلّم التنبؤ من بيانات أقل",
+    "beyond_validated_horizon": "تبدأ الفترة بعد {horizon} يومًا من آخر بيانات، وهو أبعد مما شمله الاختبار الرجعي",
+    "lead_time_assumed": "مدة توريد المورّد مفترضة",
+    "non_event_window": "لا توجد مناسبة في هذه الفترة، والاختبار الرجعي شمل فترات المناسبات فقط",
+}
+_NO_HISTORY = {
+    "en": "an overlapping event has no past occurrence to learn from (measured coverage is lower)",
+    "ar": "إحدى المناسبات المتداخلة بلا سابقة في البيانات للتعلم منها (التغطية المقاسة أقل)",
+}
+
+# Calendar event names -> Arabic, for code-written sentences. A test checks every calendar alias is covered.
+EVENT_NAMES_AR = {
+    "Ramadan": "رمضان",
+    "Eid al-Fitr": "عيد الفطر",
+    "Eid al-Adha": "عيد الأضحى",
+    "Diwali": "ديوالي",
+    "Holi": "هولي",
+    "Navratri-Dussehra": "نافراتري ودوسهرا",
+    "UAE National Day": "اليوم الوطني الإماراتي",
+    "Christmas": "عيد الميلاد",
+    "New Year / Year-End Sale": "تخفيضات رأس السنة",
+    "Valentine's Day": "عيد الحب",
+    "Mother's Day": "عيد الأم",
+    "Back to School": "العودة إلى المدارس",
+    "Summer Season": "موسم الصيف",
+    "Winter Season": "موسم الشتاء",
+    "Singles Day 11.11": "يوم العزاب 11.11",
+    "White Friday": "الجمعة البيضاء",
+    "Dubai Shopping Festival": "مهرجان دبي للتسوق",
+}
+
+
+def _is_arabic(query_language: str) -> bool:
+    """Mixed queries (Arabic with SKU codes or English words) get Arabic, like the prompt and the fallback node."""
+    return query_language in ("ar", "mixed")
+
+
+def _caveat_sentences(r: dict, ar: bool = False) -> list[str]:
     """Plain-language caveats, so the model never has to translate (or print) raw flag codes."""
+    sentences = _FLAG_SENTENCES_AR if ar else _FLAG_SENTENCES
     out = []
     for flag in r.get("flags") or []:
         if flag.startswith("events_without_history"):
-            out.append("an overlapping event has no past occurrence to learn from (measured coverage is lower)")
-        elif flag in _FLAG_SENTENCES:
-            out.append(_FLAG_SENTENCES[flag].format(age=r.get("snapshot_age_days"), horizon=r.get("horizon_days")))
+            out.append(_NO_HISTORY["ar" if ar else "en"])
+        elif flag in sentences:
+            out.append(sentences[flag].format(age=r.get("snapshot_age_days"), horizon=r.get("horizon_days")))
     return out
 
 
@@ -428,29 +472,45 @@ def _quantities_block(results: list, query_language: str = "en") -> str:
     """
     if not results:
         return ""
-    ar = query_language == "ar"
+    ar = _is_arabic(query_language)
     units = "وحدة" if ar else "units"
     head = ("**كميات الطلب (من محرك التنبؤ، وليس من النموذج اللغوي)**" if ar else
             "**Order quantities (from the forecasting engine, not the language model)**")
+    sep = "؛ " if ar else "; "
     lines = []
     for r in results[:MAX_QUANTITY_LINES]:
         if r.get("order_qty") is None:
-            reason = "; ".join(_caveat_sentences(r)) or "not enough data"
-            lines.append(f"- {r['sku_id']}: no quantity ({reason})")
+            reason = sep.join(_caveat_sentences(r, ar)) or ("البيانات غير كافية" if ar else "not enough data")
+            lines.append(f"- {r['sku_id']}: {'لا توجد كمية' if ar else 'no quantity'} ({reason})")
             continue
         qty = f"{r['order_qty']:,} {units}"
+        order_by = r.get("order_by_date")
         if r.get("indicative_only"):
-            when = f"indicative only; recomputed by {r['order_by_date']}" if r.get("order_by_date") else "indicative only"
+            when = "تقديرية فقط" if ar else "indicative only"
+            if order_by:
+                when += f"؛ يعاد حسابها بحلول {order_by}" if ar else f"; recomputed by {order_by}"
+        elif order_by:
+            when = f"آخر موعد للطلب {order_by}" if ar else f"order by {order_by}"
         else:
-            when = "order now" if not r.get("order_by_date") else f"order by {r['order_by_date']}"
-        cov = (f"coverage {r['coverage_estimate']:.0%}" if r.get("coverage_estimate") is not None else "coverage not validated")
-        lines.append(f"- {r['sku_id']}: **{qty}** ({when}; window {r['window_start']} to {r['window_end']}; {cov})")
+            when = "اطلب الآن" if ar else "order now"
+        window = (f"الفترة من {r['window_start']} إلى {r['window_end']}" if ar
+                  else f"window {r['window_start']} to {r['window_end']}")
+        if r.get("coverage_estimate") is not None:
+            cov = f"{'التغطية' if ar else 'coverage'} {r['coverage_estimate']:.0%}"
+        else:
+            cov = "التغطية غير مُختبرة" if ar else "coverage not validated"
+        lines.append(f"- {r['sku_id']}: **{qty}** ({when}{sep}{window}{sep}{cov})")
     if len(results) > MAX_QUANTITY_LINES:
-        lines.append(f"- … and {len(results) - MAX_QUANTITY_LINES} more in the order_recommendations field")
+        extra = len(results) - MAX_QUANTITY_LINES
+        lines.append(f"- … و{extra} أخرى في الحقل order_recommendations" if ar
+                     else f"- … and {extra} more in the order_recommendations field")
     return head + "\n" + "\n".join(lines)
 
 
 ACTION_LABELS = ("REORDER NOW", "MONITOR", "INVESTIGATE", "NO ACTION NEEDED")
+# Shown beside the English code in Arabic answers; the code itself stays stable.
+ACTION_LABELS_AR = {"REORDER NOW": "اطلب الآن", "MONITOR": "متابعة", "INVESTIGATE": "تحقّق",
+                    "NO ACTION NEEDED": "لا إجراء مطلوب"}
 _LABEL_RE = "|".join(re.escape(x) for x in ACTION_LABELS)
 # A trailing label the model wrote itself: optional heading line ("**Action label**"), then the label alone.
 _TRAILING_LABEL = re.compile(
@@ -504,6 +564,8 @@ def _event_clause(sig: dict, ar: bool) -> str:
     event, order_by = sig.get("upcoming_event"), sig.get("order_by_date")
     if not event:
         return ""
+    if ar:
+        event = EVENT_NAMES_AR.get(event, event)
     until, left = sig.get("days_until_event"), sig.get("days_to_order_by")
     if until is not None and until <= 0:
         return (f"{event} جارٍ الآن." if ar else f"{event} is running now.")
@@ -528,7 +590,7 @@ def recommendation_sentence(state: AgentState, label: str, query_language: str =
     The instruction to the reader, written by code from the same signals as the label, so the label, the dates and
     the sentence cannot disagree. Every number and date here comes from the engine, never from the language model.
     """
-    ar = query_language == "ar"
+    ar = _is_arabic(query_language)
     sig = state.get("seasonality_signal") or {}
     known = [i for i in (state.get("inventory_signals") or []) if i.get("current_stock") != -1]
     critical = [i["sku_id"] for i in known if i.get("is_critical")]
@@ -571,13 +633,14 @@ def _finalize_text(recommendation: str, results: list, query_language: str, labe
                    state: AgentState | None = None) -> str:
     """The model's explanation, then everything that moves money, written by code: recommendation, label, quantities."""
     text = _normalize_text(recommendation)
-    arabic = query_language == "ar"
+    arabic = _is_arabic(query_language)
     if label:
         text = _strip_model_label(_cut_model_recommendation(text))
         if state is not None:
             text += (f"\n\n**{'التوصية' if arabic else 'Recommendation'}**\n"
                      f"{recommendation_sentence(state, label, query_language)}")
-        text += f"\n\n**{'الإجراء' if arabic else 'Action'}:** {label}"
+        shown = f"{ACTION_LABELS_AR[label]} ({label})" if arabic else label
+        text += f"\n\n**{'الإجراء' if arabic else 'Action'}:** {shown}"
     block = _quantities_block(results, query_language)
     return f"{text}\n\n{block}" if block else text
 
