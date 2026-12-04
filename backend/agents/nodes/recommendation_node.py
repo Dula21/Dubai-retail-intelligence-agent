@@ -322,11 +322,11 @@ _FLAG_SENTENCES = {
 # Arabic versions, used only in the code-written answer (the prompt DATA stays in English).
 # Modern Standard Arabic, not yet reviewed by a native Gulf speaker.
 _FLAG_SENTENCES_AR = {
-    "stock_snapshot_stale": "رقم المخزون عمره {age} يومًا",
+    "stock_snapshot_stale": "رقم المخزون عمره {age}",
     "stock_projected_without_replenishment": "المخزون عند بداية الفترة مقدّر على افتراض عدم وصول أي توريدات",
     "open_orders_unknown": "طلبات الشراء المفتوحة غير معروفة ومفترضة صفرًا",
     "high_masked_share": "نفد مخزون هذا المنتج في أيام كثيرة من سجله، لذا تعلّم التنبؤ من بيانات أقل",
-    "beyond_validated_horizon": "تبدأ الفترة بعد {horizon} يومًا من آخر بيانات، وهو أبعد مما شمله الاختبار الرجعي",
+    "beyond_validated_horizon": "تبدأ الفترة بعد {horizon} من آخر بيانات، وهو أبعد مما شمله الاختبار الرجعي",
     "lead_time_assumed": "مدة توريد المورّد مفترضة",
     "non_event_window": "لا توجد مناسبة في هذه الفترة، والاختبار الرجعي شمل فترات المناسبات فقط",
 }
@@ -357,6 +357,26 @@ EVENT_NAMES_AR = {
 }
 
 
+def _ar_days(n: int) -> str:
+    """Arabic counted noun for days: 1 يوم واحد, 2 يومان, 3-10 أيام, 11+ يومًا (singular accusative)."""
+    n = int(n)
+    if n == 1:
+        return "يوم واحد"
+    if n == 2:
+        return "يومان"
+    return f"{n} أيام" if 3 <= n <= 10 else f"{n} يومًا"
+
+
+def _ar_products(n: int) -> str:
+    """Arabic counted noun for products: 1 منتج واحد, 2 منتجان, 3-10 منتجات, 11+ منتجًا."""
+    n = int(n)
+    if n == 1:
+        return "منتج واحد"
+    if n == 2:
+        return "منتجان"
+    return f"{n} منتجات" if 3 <= n <= 10 else f"{n} منتجًا"
+
+
 def _is_arabic(query_language: str) -> bool:
     """Mixed queries (Arabic with SKU codes or English words) get Arabic, like the prompt and the fallback node."""
     return query_language in ("ar", "mixed")
@@ -370,7 +390,11 @@ def _caveat_sentences(r: dict, ar: bool = False) -> list[str]:
         if flag.startswith("events_without_history"):
             out.append(_NO_HISTORY["ar" if ar else "en"])
         elif flag in sentences:
-            out.append(sentences[flag].format(age=r.get("snapshot_age_days"), horizon=r.get("horizon_days")))
+            age, horizon = r.get("snapshot_age_days"), r.get("horizon_days")
+            if ar:
+                age = _ar_days(age) if age is not None else "غير معروف"
+                horizon = _ar_days(horizon) if horizon is not None else "غير معروف"
+            out.append(sentences[flag].format(age=age, horizon=horizon))
     return out
 
 
@@ -569,18 +593,18 @@ def _event_clause(sig: dict, ar: bool) -> str:
     until, left = sig.get("days_until_event"), sig.get("days_to_order_by")
     if until is not None and until <= 0:
         return (f"{event} جارٍ الآن." if ar else f"{event} is running now.")
-    start = (f"يبدأ {event} بعد {until} يومًا" if ar else f"{event} starts in {until} days") if until is not None else event
+    start = (f"يبدأ {event} بعد {_ar_days(until)}" if ar else f"{event} starts in {until} days") if until is not None else event
     if not order_by:
         return start + "."
     if left is None:
         by = f"آخر موعد للطلب {order_by}" if ar else f"order by {order_by}"
     elif left < 0:
-        by = (f"فات آخر موعد للطلب ({order_by}) منذ {-left} يومًا" if ar
+        by = (f"فات آخر موعد للطلب ({order_by}) منذ {_ar_days(-left)}" if ar
               else f"the order-by date ({order_by}) passed {-left} days ago")
     elif left == 0:
         by = f"آخر موعد للطلب اليوم ({order_by})" if ar else f"the order-by date is today ({order_by})"
     else:
-        by = (f"آخر موعد للطلب {order_by} (بعد {left} يومًا)" if ar
+        by = (f"آخر موعد للطلب {order_by} (بعد {_ar_days(left)})" if ar
               else f"last day to place the order: {order_by} ({left} days from now)")
     return f"{start}؛ {by}." if ar else f"{start}; {by}."
 
@@ -607,7 +631,7 @@ def recommendation_sentence(state: AgentState, label: str, query_language: str =
         if level in ("critical", "act"):
             head = (f"اطلب الآن: {event}" if ar else f"Place the order now: {event}")
         else:
-            head = (f"المخزون حرج الآن في {len(critical)} من {len(known)} منتجًا ({ids}): اطلب تجديد المخزون الآن."
+            head = (f"المخزون حرج الآن في {len(critical)} من {_ar_products(len(known))} ({ids}): اطلب تجديد المخزون الآن."
                     if ar else f"Stock is critical on {len(critical)} of {len(known)} listed SKUs ({ids}): "
                                f"place a replenishment order now.")
             if event:
@@ -615,8 +639,8 @@ def recommendation_sentence(state: AgentState, label: str, query_language: str =
         return head
     if label == "INVESTIGATE":
         if critical:
-            old = f" عمره {age} يومًا" if ar and age else (f" is {age} days old" if age else " may be out of date")
-            head = (f"يظهر المخزون حرجًا في {len(critical)} من {len(known)} منتجًا ({ids})، لكن الرقم{old}: "
+            old = f" عمره {_ar_days(age)}" if ar and age else (f" is {age} days old" if age else " may be out of date")
+            head = (f"يظهر المخزون حرجًا في {len(critical)} من {_ar_products(len(known))} ({ids})، لكن الرقم{old}: "
                     f"تحقق من المخزون الحالي قبل أي طلب." if ar else
                     f"Stock reads critical on {len(critical)} of {len(known)} listed SKUs ({ids}), but the figure{old}: "
                     f"confirm current stock before ordering.")
@@ -645,6 +669,50 @@ def _finalize_text(recommendation: str, results: list, query_language: str, labe
     return f"{text}\n\n{block}" if block else text
 
 
+def uses_code_explanation(state: AgentState) -> bool:
+    """
+    Arabic and mixed answers on the stock / event routes are written entirely by code, with no model call.
+    Measured on the live Ramadan question: the model called 52-day-old stock "current", printed prompt section names
+    ("(TIMING)") and misread the order-by deadline. Search and trend answers carry no stock or deadline, so the model
+    still writes those.
+    """
+    return (_is_arabic(state.get("query_language", "en"))
+            and bool(state.get("inventory_signals") or (state.get("seasonality_signal") or {}).get("upcoming_event")))
+
+
+def arabic_explanation(state: AgentState) -> str:
+    """What the data shows, in Arabic, from the engine's signals only. Never says stale stock is current."""
+    sig = state.get("seasonality_signal") or {}
+    known = [i for i in (state.get("inventory_signals") or []) if i.get("current_stock") != -1]
+    critical = [i for i in known if i.get("is_critical")]
+    ages = [r.get("snapshot_age_days") for r in (state.get("quantity_results") or [])
+            if "stock_snapshot_stale" in (r.get("flags") or []) and r.get("snapshot_age_days") is not None]
+    out = []
+    event = EVENT_NAMES_AR.get(sig.get("upcoming_event"), sig.get("upcoming_event"))
+    if event:
+        mult = sig.get("expected_demand_multiplier")
+        if _is_event_selection(state):
+            n = len(state.get("retrieved_chunks") or [])
+            out.append(f"اختيرت {_ar_products(n)} يرفع {event} الطلب عليها، بحسب جدول المواسم (بيانات تركيبية)"
+                       + (f": الطلب المتوقع {mult}× من المعتاد." if mult else "."))
+        elif mult:
+            out.append(f"الطلب المتوقع في {event} {mult}× من المعتاد، بحسب جدول المواسم (بيانات تركيبية).")
+    lifts = [s["observed_event_lift"] for s in (state.get("sales_signals") or []) if s.get("observed_event_lift") is not None]
+    if lifts and event:
+        out.append(f"المبيعات السابقة تُظهر ارتفاعًا بين {min(lifts)}× و{max(lifts)}× في {event}؛ "
+                   f"وقد يبدو أقل من الواقع لأن نفاد المخزون يخفض المبيعات المسجلة.")
+    if not known:
+        out.append("لا تتوفر بيانات مخزون كافية لهذه المنتجات.")
+    elif ages and critical:
+        out.append(f"يُظهر سجل المخزون {len(critical)} من {_ar_products(len(known))} عند مستوى حرج، "
+                   f"لكن الرقم عمره {_ar_days(max(ages))}، فلا يُعد حالة اليوم: تحقق من المخزون الفعلي.")
+    elif critical:
+        out.append(f"المخزون حرج في {len(critical)} من {_ar_products(len(known))}.")
+    else:
+        out.append(f"المخزون ليس حرجًا في أي من المنتجات ({len(known)}).")
+    return " ".join(out) or "لا تتوفر بيانات كافية."
+
+
 def _degraded_answer(state: AgentState, headline: str) -> str:
     """Trace-only answer used when the LLM cannot produce one. No provider error text."""
     trace_summary = " → ".join(state.get("reasoning_trace", []))
@@ -671,6 +739,14 @@ async def recommendation_node(state: AgentState) -> dict:
     language   = _select_language_label(state.get("query_language", "en"))
     model      = _model_name()
     error: str | None = None
+
+    if uses_code_explanation(state):
+        recommendation = arabic_explanation(state)
+        trace = f"Recommendation: Arabic explanation written by code, no LLM call | confidence={confidence:.2f}"
+        recommendation = _finalize_text(recommendation, (state.get("quantity_results") or []),
+                                        state.get("query_language", "en"), label=action_label(state), state=state)
+        return {"recommendation": recommendation, "recommendation_confidence": confidence,
+                "reasoning_trace": state["reasoning_trace"] + [trace]}
 
     prompt = RECOMMENDATION_PROMPT.format(
         query=state["query"],

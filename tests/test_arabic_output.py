@@ -49,3 +49,61 @@ def test_every_calendar_event_and_caveat_has_arabic():
 def test_prompt_data_stays_english():
     text = rn._format_quantities([_result(flags=["open_orders_unknown"])])
     assert "open purchase orders are unknown" in text
+
+
+# ── Patch 02: the Arabic explanation is written by code ───────────────────────────────────────────────────────────
+import asyncio
+
+
+def _full_state(language="ar", age=52, until=71, left=34):
+    flags = ["stock_snapshot_stale"] if age else []
+    return {"query": "q", "query_language": language, "reasoning_trace": ["t"], "error": None,
+            "retrieved_chunks": [{"sku_id": f"HOM-{i}", "event_name": "Ramadan", "event_lift": 3.5} for i in range(8)],
+            "sales_signals": [{"sku_id": "HOM-0", "observed_event_lift": 1.26}, {"sku_id": "HOM-1", "observed_event_lift": 3.38}],
+            "inventory_signals": [{"sku_id": f"HOM-{i}", "current_stock": 0, "is_critical": True} for i in range(8)],
+            "seasonality_signal": {"upcoming_event": "Ramadan", "alert_level": "watch", "days_until_event": until,
+                                   "order_by_date": "2027-01-02", "days_to_order_by": left, "expected_demand_multiplier": 3.5},
+            "quantity_results": [_result("HOM-0", 980, indicative_only=True, coverage_estimate=None, flags=flags,
+                                         snapshot_age_days=age)]}
+
+
+def _run_node(state):
+    def boom():
+        raise AssertionError("the language model must not be called on this route")
+    rn.get_groq_client = boom
+    return asyncio.run(rn.recommendation_node(state))["recommendation"]
+
+
+def test_arabic_stock_route_never_calls_the_model_and_has_no_english():
+    for lang in ("ar", "mixed"):
+        out = _run_node(_full_state(lang))
+        assert _latin_left(out) == []
+
+
+def test_stale_stock_is_never_called_current():
+    out = _run_node(_full_state())
+    assert "حاليًا" not in out and "الآن" not in out.split("التوصية")[0]
+    assert "عمره 52 يومًا" in out
+
+
+def test_day_counts_come_from_the_signals():
+    out = _run_node(_full_state(until=71, left=34))
+    assert "بعد 71 يومًا" in out and "بعد 34 يومًا" in out
+    assert "بعد 5 أيام" in _run_node(_full_state(until=5, left=5))
+    assert "منذ يوم واحد" in _run_node(_full_state(until=40, left=-1))
+
+
+@pytest.mark.parametrize("n,expected", [(1, "منتج واحد"), (2, "منتجان"), (3, "3 منتجات"), (8, "8 منتجات"),
+                                        (11, "11 منتجًا"), (99, "99 منتجًا")])
+def test_arabic_noun_agreement(n, expected):
+    assert rn._ar_products(n) == expected
+
+
+def test_eight_of_eight_uses_the_plural_form():
+    out = _run_node(_full_state())
+    assert "8 من 8 منتجات" in out and "منتجًا" not in out
+
+
+def test_search_and_trend_answers_still_use_the_model():
+    assert not rn.uses_code_explanation({"query_language": "ar", "inventory_signals": [], "seasonality_signal": {}})
+    assert not rn.uses_code_explanation({**_full_state("en")})
