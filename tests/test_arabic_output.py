@@ -106,4 +106,23 @@ def test_eight_of_eight_uses_the_plural_form():
 
 def test_search_and_trend_answers_still_use_the_model():
     assert not rn.uses_code_explanation({"query_language": "ar", "inventory_signals": [], "seasonality_signal": {}})
-    assert not rn.uses_code_explanation({**_full_state("en")})
+    assert rn.uses_code_explanation(_full_state("en"))          # English stock/event answers are code-written too
+
+
+# ── English: same route, same guarantees ───────────────────────────────────────────────────────────────────────────
+def test_english_stock_route_never_calls_the_model_and_does_not_call_old_stock_current():
+    out = _run_node(_full_state("en"))
+    first = out.split("**Recommendation**")[0]
+    assert "currently" not in first.lower() and "now" not in first.lower().split()
+    assert "the figure is 52 days old" in first and "8 of 8 products" in first
+    for label in ("Inventory Status", "UAE SEASONALITY", "TIMING", "ORDER QUANTITIES", "INDICATIVE ONLY", "Sales Signals"):
+        assert label not in out
+
+
+def test_english_explanation_states_only_numbers_from_the_signals():
+    out = rn.explanation(_full_state("en", age=40))
+    assert "40 days old" in out and "3.5x" in out and "1.26x to 3.38x" in out
+    assert "runway" not in out                                  # the model once invented "zero to four days of runway"
+    assert "not critical" in rn.explanation({**_full_state("en", age=0), "inventory_signals":
+                                             [{"sku_id": "A-1", "current_stock": 90, "is_critical": False}]})
+    assert "1 day old" in rn.explanation(_full_state("en", age=1))

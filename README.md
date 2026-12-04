@@ -251,10 +251,12 @@ in the project decision log.
 
 Measured on sets written by the AI assistant, not by a Gulf speaker: see [eval/PHASE4_RESULTS.md](eval/PHASE4_RESULTS.md). Not yet "full dialect support".
 
-- **Arabic answers are written by code on the stock and event routes.** On a live Arabic Ramadan question the model called 52-day-old stock
-  "current", printed prompt section names and misread the order-by deadline. For Arabic and mixed queries on those routes the whole explanation, the
-  recommendation, the caveats and the quantities are now code-written, with Arabic number agreement (3-10 plural, 11+ singular) and no model call.
-  *Trade-off:* more templated Arabic than English; Arabic search and trend answers still use the model. The Arabic wording is Modern Standard Arabic and unreviewed.
+- **Stock and event answers are written by code, in Arabic and English.** On live questions the model called 52-day-old stock "current", quoted a
+  runway range the data did not show ("zero to four days"), printed prompt section names and misread the order-by deadline, in both languages.
+  The whole explanation, the recommendation, the caveats and the quantities are now code-written from the engine's signals, with Arabic number
+  agreement (3-10 plural, 11+ singular) and no model call on those routes. Search and trend answers still use the model.
+  *Trade-off:* more templated wording than a model would write; the model no longer writes anything that states a stock figure, a date or a quantity.
+  The Arabic wording is Modern Standard Arabic and unreviewed.
 - **Gulf routing.** Arabic text is normalised and matched as whole words with prefixes. A reorder needs a stock-state word, so "أبغى أطلب عباية" (a shopping request) is a search.
   Intent accuracy on a set scored once: 33/38. Known misses are listed in the results file.
 - **Price limits in the query** ("under AED 200", "أقل من ٢٠٠ درهم") are parsed into a metadata filter; before, only the request field was honoured.

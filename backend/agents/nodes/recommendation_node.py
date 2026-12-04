@@ -671,46 +671,72 @@ def _finalize_text(recommendation: str, results: list, query_language: str, labe
 
 def uses_code_explanation(state: AgentState) -> bool:
     """
-    Arabic and mixed answers on the stock / event routes are written entirely by code, with no model call.
-    Measured on the live Ramadan question: the model called 52-day-old stock "current", printed prompt section names
-    ("(TIMING)") and misread the order-by deadline. Search and trend answers carry no stock or deadline, so the model
-    still writes those.
+    Stock and event answers (any language) are written entirely by code, with no model call. Measured on live questions:
+    the model called 52-day-old stock "current", quoted a runway range the data did not show, printed prompt section
+    names ("(TIMING)", "(Inventory Status)") and misread the order-by deadline, in Arabic and in English. Search and
+    trend answers carry no stock or deadline, so the model still writes those.
     """
-    return (_is_arabic(state.get("query_language", "en"))
-            and bool(state.get("inventory_signals") or (state.get("seasonality_signal") or {}).get("upcoming_event")))
+    return bool(state.get("inventory_signals") or (state.get("seasonality_signal") or {}).get("upcoming_event"))
 
 
-def arabic_explanation(state: AgentState) -> str:
-    """What the data shows, in Arabic, from the engine's signals only. Never says stale stock is current."""
+def _en_n(n: int, noun: str) -> str:
+    return f"{n} {noun}" if n == 1 else f"{n} {noun}s"
+
+
+def explanation(state: AgentState) -> str:
+    """What the data shows, from the engine's signals only. Never says stale stock is current. Arabic or English."""
+    ar = _is_arabic(state.get("query_language", "en"))
     sig = state.get("seasonality_signal") or {}
     known = [i for i in (state.get("inventory_signals") or []) if i.get("current_stock") != -1]
     critical = [i for i in known if i.get("is_critical")]
     ages = [r.get("snapshot_age_days") for r in (state.get("quantity_results") or [])
             if "stock_snapshot_stale" in (r.get("flags") or []) and r.get("snapshot_age_days") is not None]
+    raw_event = sig.get("upcoming_event")
+    event = EVENT_NAMES_AR.get(raw_event, raw_event) if ar else raw_event
+    mult = sig.get("expected_demand_multiplier")
+    lifts = [s["observed_event_lift"] for s in (state.get("sales_signals") or []) if s.get("observed_event_lift") is not None]
     out = []
-    event = EVENT_NAMES_AR.get(sig.get("upcoming_event"), sig.get("upcoming_event"))
+    if ar:
+        if event:
+            if _is_event_selection(state):
+                n = len(state.get("retrieved_chunks") or [])
+                out.append(f"اختيرت {_ar_products(n)} يرفع {event} الطلب عليها، بحسب جدول المواسم (بيانات تركيبية)"
+                           + (f": الطلب المتوقع {mult}× من المعتاد." if mult else "."))
+            elif mult:
+                out.append(f"الطلب المتوقع في {event} {mult}× من المعتاد، بحسب جدول المواسم (بيانات تركيبية).")
+        if lifts and event:
+            out.append(f"المبيعات السابقة تُظهر ارتفاعًا بين {min(lifts)}× و{max(lifts)}× في {event}؛ "
+                       f"وقد يبدو أقل من الواقع لأن نفاد المخزون يخفض المبيعات المسجلة.")
+        if not known:
+            out.append("لا تتوفر بيانات مخزون كافية لهذه المنتجات.")
+        elif ages and critical:
+            out.append(f"يُظهر سجل المخزون {len(critical)} من {_ar_products(len(known))} عند مستوى حرج، "
+                       f"لكن الرقم عمره {_ar_days(max(ages))}، فلا يُعد حالة اليوم: تحقق من المخزون الفعلي.")
+        elif critical:
+            out.append(f"المخزون حرج في {len(critical)} من {_ar_products(len(known))}.")
+        else:
+            out.append(f"المخزون ليس حرجًا في أي من المنتجات ({len(known)}).")
+        return " ".join(out) or "لا تتوفر بيانات كافية."
     if event:
-        mult = sig.get("expected_demand_multiplier")
         if _is_event_selection(state):
             n = len(state.get("retrieved_chunks") or [])
-            out.append(f"اختيرت {_ar_products(n)} يرفع {event} الطلب عليها، بحسب جدول المواسم (بيانات تركيبية)"
-                       + (f": الطلب المتوقع {mult}× من المعتاد." if mult else "."))
+            out.append(f"{event} lifts demand for the {_en_n(n, 'selected product')}, per the calendar lift table (synthetic data)"
+                       + (f": expected demand {mult}x baseline." if mult else "."))
         elif mult:
-            out.append(f"الطلب المتوقع في {event} {mult}× من المعتاد، بحسب جدول المواسم (بيانات تركيبية).")
-    lifts = [s["observed_event_lift"] for s in (state.get("sales_signals") or []) if s.get("observed_event_lift") is not None]
+            out.append(f"Expected demand in {event} is {mult}x baseline, per the calendar lift table (synthetic data).")
     if lifts and event:
-        out.append(f"المبيعات السابقة تُظهر ارتفاعًا بين {min(lifts)}× و{max(lifts)}× في {event}؛ "
-                   f"وقد يبدو أقل من الواقع لأن نفاد المخزون يخفض المبيعات المسجلة.")
+        out.append(f"Past sales show a lift of {min(lifts)}x to {max(lifts)}x in {event}; it can read low because "
+                   f"stock-outs hold down recorded sales.")
     if not known:
-        out.append("لا تتوفر بيانات مخزون كافية لهذه المنتجات.")
+        out.append("There is not enough stock data for these products.")
     elif ages and critical:
-        out.append(f"يُظهر سجل المخزون {len(critical)} من {_ar_products(len(known))} عند مستوى حرج، "
-                   f"لكن الرقم عمره {_ar_days(max(ages))}، فلا يُعد حالة اليوم: تحقق من المخزون الفعلي.")
+        out.append(f"The stock records show {len(critical)} of {_en_n(len(known), 'product')} at a critical level, "
+                   f"but the figure is {_en_n(max(ages), 'day')} old, so it is not today's position: confirm actual stock.")
     elif critical:
-        out.append(f"المخزون حرج في {len(critical)} من {_ar_products(len(known))}.")
+        out.append(f"Stock is critical on {len(critical)} of {_en_n(len(known), 'product')}.")
     else:
-        out.append(f"المخزون ليس حرجًا في أي من المنتجات ({len(known)}).")
-    return " ".join(out) or "لا تتوفر بيانات كافية."
+        out.append(f"Stock is not critical on any of the {_en_n(len(known), 'product')}.")
+    return " ".join(out) or "Not enough data."
 
 
 def _degraded_answer(state: AgentState, headline: str) -> str:
@@ -719,6 +745,21 @@ def _degraded_answer(state: AgentState, headline: str) -> str:
     return (
         f"[{headline} Agent reasoning trace:]\n\n{trace_summary}\n\n"
         f"Action: Review the trace above and consult inventory data directly."
+    )
+
+
+def build_prompt(state: AgentState) -> str:
+    """The user message sent to the model (search and trend answers). Kept separate so tests can inspect it without a model."""
+    return RECOMMENDATION_PROMPT.format(
+        query=state["query"],
+        products_text=_format_products(state.get("retrieved_chunks", [])),
+        sales_text=_format_sales(state.get("sales_signals", [])),
+        inventory_text=_format_inventory(state.get("inventory_signals", [])),
+        seasonality_text=_format_seasonality(state.get("seasonality_signal", {})),
+        timing_text=_format_timing(state),
+        quantity_text=_format_quantities((state.get("quantity_results") or [])),
+        confidence=state.get("retrieval_confidence", 0.0),
+        language=_select_language_label(state.get("query_language", "en")),
     )
 
 
@@ -741,24 +782,14 @@ async def recommendation_node(state: AgentState) -> dict:
     error: str | None = None
 
     if uses_code_explanation(state):
-        recommendation = arabic_explanation(state)
-        trace = f"Recommendation: Arabic explanation written by code, no LLM call | confidence={confidence:.2f}"
+        recommendation = explanation(state)
+        trace = f"Recommendation: Explanation written by code, no LLM call | confidence={confidence:.2f}"
         recommendation = _finalize_text(recommendation, (state.get("quantity_results") or []),
                                         state.get("query_language", "en"), label=action_label(state), state=state)
         return {"recommendation": recommendation, "recommendation_confidence": confidence,
                 "reasoning_trace": state["reasoning_trace"] + [trace]}
 
-    prompt = RECOMMENDATION_PROMPT.format(
-        query=state["query"],
-        products_text=_format_products(state.get("retrieved_chunks", [])),
-        sales_text=_format_sales(state.get("sales_signals", [])),
-        inventory_text=_format_inventory(state.get("inventory_signals", [])),
-        seasonality_text=_format_seasonality(state.get("seasonality_signal", {})),
-        timing_text=_format_timing(state),
-        quantity_text=_format_quantities((state.get("quantity_results") or [])),
-        confidence=state.get("retrieval_confidence", 0.0),
-        language=language,
-    )
+    prompt = build_prompt(state)
 
     try:
         client   = get_groq_client()

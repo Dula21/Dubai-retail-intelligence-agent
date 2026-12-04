@@ -476,7 +476,7 @@ class TestAgentEndToEnd:
             sales_signals=[],
             inventory_signals=[],
             seasonality_signal=SeasonalitySignal(
-                upcoming_event="DSF",
+                upcoming_event=None,
                 days_until_event=15,
                 expected_demand_multiplier=2.1,
                 alert_level="act",
