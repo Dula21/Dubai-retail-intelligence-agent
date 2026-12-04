@@ -36,10 +36,61 @@ REORDER_KEYWORDS_EN = {
     "how many left", "running low", "need more", "shortage",
 }
 
-REORDER_KEYWORDS_AR = {
-    "إعادة طلب", "مخزون", "طلب", "نفاد", "إعادة تخزين", "كمية",
-    "وحدات", "منخفض", "مخزن", "احتياطي",
-}
+# Arabic matching (Phase 4). The old rule was a substring test on raw text, which (1) missed Gulf wording and
+# (2) treated the bare word "طلب" as "reorder", so "أبغى أطلب عباية" (a shopping request) went down the reorder path.
+# Now: text is normalised (diacritics, alef/ya/ta-marbuta/hamza forms), words are matched whole with an optional
+# one-letter prefix and "ال", and a reorder needs a STOCK-STATE word, not just the verb "to order".
+# Stems below are written in normalised form. Modern Standard + Gulf vocabulary; not reviewed by a native Gulf speaker.
+_AR_MARKS = re.compile(r"[ً-ْـ]")
+_AR_CLITIC = re.compile(r"^(?:[وفبلك]?(?:ال)?|لل)")
+
+
+def normalize_arabic(text: str) -> str:
+    t = _AR_MARKS.sub("", (text or "").lower())
+    t = re.sub("[أإآ]", "ا", t)
+    t = t.replace("ى", "ي").replace("ة", "ه")
+    return t.replace("ئ", "ي").replace("ؤ", "و").replace("ء", "ي")
+
+
+def _ar_words(text: str) -> list[str]:
+    """Normalised Arabic words, each with its attached prefix (و ف ب ل ك, ال) removed."""
+    out = []
+    for w in re.findall(r"[\u0600-\u06FF]+", normalize_arabic(text)):
+        out.append(w)                       # as written: "بغيت" and "ودي" start with a letter that is also a prefix
+        bare = _AR_CLITIC.sub("", w)
+        if bare and bare != w:
+            out.append(bare)
+    return out
+
+
+def _ar_stem_hit(words: list[str], stems: tuple[str, ...]) -> bool:
+    """A word starts with a stem, or with a one-letter verb prefix (ي ت ن ا) plus the stem (يخلص, تخلص)."""
+    stems = tuple(normalize_arabic(s) for s in stems)      # stems get the same normalisation as the text (اداء -> اداي)
+    return any(w.startswith(s) or (len(w) > len(s) and w[0] in "يتنا" and w[1:].startswith(s))
+               for w in words for s in stems)
+
+
+def _ar_phrase_hit(text: str, patterns: tuple[str, ...]) -> bool:
+    n = normalize_arabic(text)
+    return any(re.search(p, n) for p in patterns)
+
+
+# Stock-state words: stock, running out, remaining, shortage.
+REORDER_STEMS_AR = ("مخزون", "مخزن", "نفاد", "نفد", "نفذ", "خلص", "نقص", "ناقص", "باقي", "تبقي", "متبقي", "احتياطي",
+                    "منخفض", "وحدات")
+REORDER_PATTERNS_AR = (
+    r"اعاد[هة]? (?:طلب|تخزين)", r"اعيد (?:طلب|تخزين)", r"(?:ازيد|نزيد|زيد) (?:المخزون|مخزون)", r"(?<!\w)(?:كم|جم|شحال|ايش|وش)\s+(?:وحده|قطعه|قطع|حبه|حبات|عندي|باقي|تبقي)",
+    r"(?:قارب|قرب)\w*\s+(?:يخلص|تخلص|خلص|ينفد|تنفد)", r"كميه",
+)
+ANALYSIS_STEMS_AR = ("تحليل", "حلل", "ليش", "ليه", "لماذا", "اداء", "مقارنه", "قارن", "سبب", "تفسير", "بطيء", "بطي",
+                     "ضعيف", "نازل", "متراجع", "تراجع")
+ANALYSIS_PATTERNS_AR = (r"ما (?:تتباع|تنباع|تتباع|يتباع|ينباع)", r"مو\s+(?:مباع|يتباع)")
+TREND_STEMS_AR = ("رايج", "شعبي", "توقع", "موسم", "رمضان", "اليوم الوطني", "عيد", "ارتفاع", "اتجاه", "ترند", "رواج")
+TREND_PATTERNS_AR = (r"(?:اكثر|اعلي|افضل)\s+(?:مبيعا|طلب|الطلب|مبيع)", r"دي اس اف", r"اليوم الوطني", r"(?<!\w)طلب\b")
+
+# "I want / do you have / show me": a shopping request. It is a product search unless a stock-state, analysis or
+# planning signal says otherwise. ("أبغى أطلب عباية": the verb "order" here means "buy".)
+SHOPPING_STEMS_AR = ("ابي", "ابغي", "ابغ", "بغيت", "ودي", "وريني", "ورني", "عندكم", "عندك", "ابا", "بغي", "ابحث", "اشتري")
 
 ANALYSIS_KEYWORDS_EN = {
     "underperform", "why", "analysis", "analyse", "analyze", "compare",
@@ -47,9 +98,6 @@ ANALYSIS_KEYWORDS_EN = {
     "benchmark", "poor", "slow", "not selling", "weak",
 }
 
-ANALYSIS_KEYWORDS_AR = {
-    "تحليل", "لماذا", "أداء", "مقارنة", "اتجاه", "سبب", "تفسير", "بطيء",
-}
 
 TREND_KEYWORDS_EN = {
     "trending", "popular", "demand", "forecast", "predict", "upcoming",
@@ -57,10 +105,6 @@ TREND_KEYWORDS_EN = {
     "what's hot", "best sellers",
 }
 
-TREND_KEYWORDS_AR = {
-    "رائج", "شعبي", "طلب", "توقع", "موسم", "رمضان", "دي إس إف",
-    "اليوم الوطني", "عيد", "ارتفاع",
-}
 
 
 def classify_intent(query: str) -> str:
@@ -85,20 +129,25 @@ def classify_intent(query: str) -> str:
         return "event_planning"
 
     # Check reorder signals
+    ar_words = _ar_words(query)
     if any(k in q_lower for k in REORDER_KEYWORDS_EN) or \
-       any(k in q_lower for k in REORDER_KEYWORDS_AR):
+       _ar_stem_hit(ar_words, REORDER_STEMS_AR) or _ar_phrase_hit(query, REORDER_PATTERNS_AR):
         logger.debug("intent_classified", intent="reorder", query=q_lower[:50])
         return "reorder"
 
     # Check analysis signals
     if any(k in q_lower for k in ANALYSIS_KEYWORDS_EN) or \
-       any(k in q_lower for k in ANALYSIS_KEYWORDS_AR):
+       _ar_stem_hit(ar_words, ANALYSIS_STEMS_AR) or _ar_phrase_hit(query, ANALYSIS_PATTERNS_AR):
         logger.debug("intent_classified", intent="analysis", query=q_lower[:50])
         return "analysis"
 
     # Check trend signals
+    if _ar_stem_hit(ar_words, SHOPPING_STEMS_AR) and not _ar_phrase_hit(query, TREND_PATTERNS_AR[:1]):
+        logger.debug("intent_classified", intent="search", query=q_lower[:50])
+        return "search"
+
     if any(k in q_lower for k in TREND_KEYWORDS_EN) or \
-       any(k in q_lower for k in TREND_KEYWORDS_AR):
+       _ar_stem_hit(ar_words, TREND_STEMS_AR) or _ar_phrase_hit(query, TREND_PATTERNS_AR):
         logger.debug("intent_classified", intent="trend", query=q_lower[:50])
         return "trend"
 

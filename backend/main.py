@@ -30,6 +30,7 @@ from pydantic import BaseModel, Field, field_validator
 
 from .rag.retriever import RetailRetriever
 from .agents.nodes.rag_node import set_retriever
+from services.price_parser import extract_price_range  # top-level `services`, same path the agents use
 
 logger = structlog.get_logger(__name__)
 
@@ -275,13 +276,18 @@ async def search_products(request: SearchRequest):
 
     start = time.perf_counter()
 
+    # An explicit field wins; otherwise a limit written in the query ("under AED 200") is used.
+    text_min, text_max = extract_price_range(request.query)
+    max_price = request.max_price_aed if request.max_price_aed is not None else text_max
+    min_price = request.min_price_aed if request.min_price_aed is not None else text_min
+
     try:
         result = retriever.search(
             query=request.query,
             n_results=request.n_results,
             category=request.category,
-            max_price_aed=request.max_price_aed,
-            min_price_aed=request.min_price_aed,
+            max_price_aed=max_price,
+            min_price_aed=min_price,
             ramadan_hero_only=request.ramadan_hero_only,
             dsf_hero_only=request.dsf_hero_only,
         )

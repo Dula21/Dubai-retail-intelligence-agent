@@ -52,6 +52,7 @@ PLANNING_WORDS = (
     "buy", "purchase", "procure", "supply", "stock up", "need more", "run out",
     "اخزن", "أخزن", "نخزن", "تخزين", "مخزون", "اطلب", "أطلب", "نطلب", "طلبية",
     "استعداد", "أستعد", "استعد", "اجهز", "أجهز", "اشتري", "أشتري", "نشتري", "أحتاج", "احتاج",
+    "اجيب", "أجيب", "بضاعة", "أزيد", "ازيد", "جهز", "نستعد",
 )
 # Forward-looking planning questions that name no event ("what should I stock up on for the season").
 OPEN_PLANNING_PHRASES = (
@@ -68,12 +69,17 @@ _SKU_CODE = re.compile(r"\b[A-Za-z]{2,4}-\d{3,5}\b")
 
 _ARABIC = re.compile(r"[\u0600-\u06FF]")
 # Arabic glues one-letter prepositions onto the next word: لعيد الفطر = "for Eid al-Fitr", برمضان = "in Ramadan".
-_AR_PREFIX = "(?:[لبوفك])?"
+_AR_PREFIX = "(?:[وفبكل]?(?:ال)?|لل)"
 
 
 def _phrase_in(phrase: str, text: str) -> bool:
-    prefix = _AR_PREFIX if _ARABIC.search(phrase) else ""
-    return re.search(rf"(?<!\w){prefix}{re.escape(phrase)}(?!\w)", text) is not None
+    if not _ARABIC.search(phrase):
+        return re.search(rf"(?<!\w){re.escape(phrase)}(?!\w)", text) is not None
+    # "للجمعة البيضاء" = ل + ال + جمعة: the contraction drops the alef of "ال", so match it separately.
+    forms = [rf"{_AR_PREFIX}{re.escape(phrase)}"]
+    if phrase.startswith("ال"):
+        forms.append(rf"لل{re.escape(phrase[2:])}")
+    return re.search(rf"(?<!\w)(?:{'|'.join(forms)})(?!\w)", text) is not None
 
 
 def named_event_names(query: str) -> set[str]:

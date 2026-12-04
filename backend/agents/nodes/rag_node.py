@@ -51,6 +51,7 @@ import structlog
 
 from ..state import AgentState, RetrievedChunk
 from services.intent_classifier import extract_sku_references
+from services.price_parser import extract_price_range
 from services.sku_lookup import (
     CatalogueIndex,
     build_catalogue_index,
@@ -277,7 +278,11 @@ async def rag_retrieval_node(state: AgentState) -> dict:
             )
 
         # ── Semantic route ─────────────────────────────────────────────────
-        raw = await asyncio.to_thread(retriever.search, query, n_results=TOP_K_RETRIEVAL)
+        # A price limit in the words ("under AED 200", "أقل من ٢٠٠ درهم") becomes a metadata filter, applied
+        # before the vector search. Extra arguments are passed only when a limit was found.
+        price_lo, price_hi = extract_price_range(query)
+        price_kwargs = {k: v for k, v in (("min_price_aed", price_lo), ("max_price_aed", price_hi)) if v is not None}
+        raw = await asyncio.to_thread(retriever.search, query, n_results=TOP_K_RETRIEVAL, **price_kwargs)
         results = _normalise_results(raw)
 
         if not results:
@@ -306,6 +311,8 @@ async def rag_retrieval_node(state: AgentState) -> dict:
             f"entity_present={entity_present}, fallback={'yes' if fallback else 'no'}, "
             f"chunks_returned={len(chunks)}, "
             f"duplicates_removed={len(results) - len(products)}"
+            + (f", price filter AED {price_lo or 0:g} to {price_hi:g}" if price_hi is not None and price_kwargs else
+               (f", price filter AED {price_lo:g} and up" if price_kwargs else ""))
         )
         logger.info("rag_node_complete", top1=top1, margin=margin, fallback=fallback, chunks=len(chunks))
 

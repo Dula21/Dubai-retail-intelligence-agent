@@ -4,7 +4,7 @@
 > Aims to give sellers who cannot afford a dedicated merchandising manager an autonomous
 > merchandising layer: what to stock, when to order it, and why.
 
-**Status:** Phase 3 complete (forecast-based order quantities, calibrated confidence, autonomous trigger, human override, audit log, Next.js dashboard) · 308 tests passing
+**Status:** Phase 4 in progress (Arabic output, Gulf routing, price limits); Phase 3 complete (forecast-based order quantities, calibrated confidence, autonomous trigger, human override, audit log, Next.js dashboard) · 308 tests passing
 **Stack:** LangGraph · LangChain · ChromaDB · multilingual-e5-small · Prophet · Groq · FastAPI · PostgreSQL + Alembic · Redis · Next.js · Docker
 **Data:** Synthetic. 500 SKUs, daily sales history, a UAE retail calendar for 2024–2027. See [Dataset](#dataset).
 
@@ -247,6 +247,18 @@ in the project decision log.
 
 ---
 
+## Phase 4: Arabic and Gulf dialect (in progress)
+
+Measured on sets written by the AI assistant, not by a Gulf speaker: see [eval/PHASE4_RESULTS.md](eval/PHASE4_RESULTS.md). Not yet "full dialect support".
+
+- **Arabic answers are written by code on the stock and event routes.** On a live Arabic Ramadan question the model called 52-day-old stock
+  "current", printed prompt section names and misread the order-by deadline. For Arabic and mixed queries on those routes the whole explanation, the
+  recommendation, the caveats and the quantities are now code-written, with Arabic number agreement (3-10 plural, 11+ singular) and no model call.
+  *Trade-off:* more templated Arabic than English; Arabic search and trend answers still use the model. The Arabic wording is Modern Standard Arabic and unreviewed.
+- **Gulf routing.** Arabic text is normalised and matched as whole words with prefixes. A reorder needs a stock-state word, so "أبغى أطلب عباية" (a shopping request) is a search.
+  Intent accuracy on a set scored once: 33/38. Known misses are listed in the results file.
+- **Price limits in the query** ("under AED 200", "أقل من ٢٠٠ درهم") are parsed into a metadata filter; before, only the request field was honoured.
+
 ## Production bugs found and fixed
 
 - **LangGraph node name clash.** LangGraph raises `ValueError` if a node name equals an `AgentState` field name. All
@@ -350,7 +362,7 @@ Third project in a production AI engineering portfolio targeting a full-time AI 
 | 1 | Bilingual RAG over the product catalogue | Complete |
 | 2 | LangGraph agentic loop, event planning | Complete |
 | 3 | Autonomous reorder engine: quantities, calibrated confidence, human override, audit log, dashboard | Complete |
-| 4 | Arabic dialect polish and bilingual response generation | Planned |
+| 4 | Arabic dialect polish and bilingual response generation | In progress: Arabic output, Gulf routing and price limits done; native-speaker review open |
 
 *Started: August 2026 · GitHub: github.com/Dula21*
 
