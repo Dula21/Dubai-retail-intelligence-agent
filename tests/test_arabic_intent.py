@@ -76,3 +76,10 @@ def test_agent_passes_the_price_limit_to_the_retriever():
     seen.clear()
     asyncio.run(rag_node.rag_retrieval_node({**state, "query": "فستان صيفي"}))
     assert seen == {}
+
+
+def test_arabic_reorder_before_an_event_is_planning_not_a_product_lookup():
+    """The UI's own Arabic example went down the retrieval route and got 3 arbitrary SKUs instead of the event's lifted SKUs."""
+    assert classify_intent("ما هي المنتجات التي يجب أن أعيد طلبها قبل رمضان؟") == "event_planning"
+    assert classify_intent("what should I reorder before DSF") == "event_planning"
+    assert classify_intent("أعيد طلب العباية؟") == "reorder"          # no event named: still a stock question

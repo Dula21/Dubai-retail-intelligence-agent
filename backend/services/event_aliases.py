@@ -53,6 +53,7 @@ PLANNING_WORDS = (
     "اخزن", "أخزن", "نخزن", "تخزين", "مخزون", "اطلب", "أطلب", "نطلب", "طلبية",
     "استعداد", "أستعد", "استعد", "اجهز", "أجهز", "اشتري", "أشتري", "نشتري", "أحتاج", "احتاج",
     "اجيب", "أجيب", "بضاعة", "أزيد", "ازيد", "جهز", "نستعد",
+    "أعيد", "اعيد", "نعيد", "إعادة طلب", "اعادة طلب",     # "what should I reorder before Ramadan"
 )
 # Forward-looking planning questions that name no event ("what should I stock up on for the season").
 OPEN_PLANNING_PHRASES = (
