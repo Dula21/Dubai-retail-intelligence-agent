@@ -26,3 +26,5 @@ data/synthetic_v2/
 
 # Local eval outputs (from your previous .dockerignore)
 eval/*.json
+# Phase 4 routing sets: read by tests/test_arabic_intent.py inside the container
+!eval/arabic_*.json

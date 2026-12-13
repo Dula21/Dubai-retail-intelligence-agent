@@ -1,0 +1,134 @@
+{
+ "about": "Dev set: the 25 probe queries written at the start of Phase 4. Rules MAY be tuned on this file. Written by the AI assistant, not a Gulf speaker.",
+ "intent": [
+  [
+   "reorder",
+   "how many units left of FSH-0014"
+  ],
+  [
+   "reorder",
+   "كم وحدة باقية من FSH-0014"
+  ],
+  [
+   "reorder",
+   "كم باقي من FSH-0014"
+  ],
+  [
+   "reorder",
+   "شحال باقي من FSH-0014"
+  ],
+  [
+   "reorder",
+   "جم حبة باقي من العباية"
+  ],
+  [
+   "reorder",
+   "خلصت العبايات؟"
+  ],
+  [
+   "reorder",
+   "العود قرب يخلص؟"
+  ],
+  [
+   "reorder",
+   "هل المخزون منخفض للتمر"
+  ],
+  [
+   "event_planning",
+   "what should I stock before Ramadan"
+  ],
+  [
+   "event_planning",
+   "ما هي المنتجات التي يجب أن أخزنها قبل رمضان؟"
+  ],
+  [
+   "event_planning",
+   "شنو أخزن قبل رمضان؟"
+  ],
+  [
+   "event_planning",
+   "وش أجهز حق رمضان"
+  ],
+  [
+   "event_planning",
+   "ايش أطلب قبل العيد"
+  ],
+  [
+   "event_planning",
+   "شو لازم أخزن قبل اليوم الوطني"
+  ],
+  [
+   "event_planning",
+   "شو أجيب بضاعة للديوالي"
+  ],
+  [
+   "event_planning",
+   "وايش الأشياء اللي تمشي وايد في رمضان وأبي أزيدها"
+  ],
+  [
+   "analysis",
+   "ليش مبيعات العطور ضعيفة"
+  ],
+  [
+   "analysis",
+   "ليش العباية ما تنباع"
+  ],
+  [
+   "analysis",
+   "لماذا مبيعات العطور ضعيفة"
+  ],
+  [
+   "trend",
+   "شنو الأكثر مبيعاً هالأيام"
+  ],
+  [
+   "trend",
+   "وش الرائج في الصيف"
+  ],
+  [
+   "search",
+   "أبي فستان صيفي أقل من ٢٠٠ درهم"
+  ],
+  [
+   "search",
+   "عندكم دلة قهوة؟"
+  ],
+  [
+   "search",
+   "أبغى أطلب عباية سوداء"
+  ],
+  [
+   "search",
+   "show me summer dresses under AED 200"
+  ],
+  [
+   "event_planning",
+   "ما هي المنتجات التي يجب أن أعيد طلبها قبل رمضان؟"
+  ],
+  [
+   "event_planning",
+   "وش أعيد طلبه قبل العيد"
+  ],
+  [
+   "reorder",
+   "أعيد طلب العباية؟"
+  ]
+ ],
+ "price": [
+  [
+   "أبي فستان صيفي أقل من ٢٠٠ درهم",
+   null,
+   200
+  ],
+  [
+   "show me all summer dresses under AED 200",
+   null,
+   200
+  ],
+  [
+   "أظهر لي الفساتين الصيفية تحت 200 درهم",
+   null,
+   200
+  ]
+ ]
+}

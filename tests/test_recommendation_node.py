@@ -78,9 +78,7 @@ def test_empty_model_reply_is_a_degraded_answer_not_a_blank(monkeypatch):
 
 
 def test_prompt_carries_event_dates_lead_time_and_passed_order_by(monkeypatch):
-    client = FakeClient()
-    run(monkeypatch, client, make_state(DIWALI))
-    prompt = client.kwargs["messages"][1]["content"]
+    prompt = rn.build_prompt(make_state(DIWALI))        # English event answers are code-written now; the prompt still serves search/trend
     assert "Diwali 2026-10-29 to 2026-11-10" in prompt
     assert "supplier lead time: 21 days" in prompt
     assert "order-by date: 2026-09-19 (PASSED 21 days ago)" in prompt
@@ -150,24 +148,18 @@ def prompt_of(client):
 
 
 def test_watch_alert_separates_stock_problem_from_event_deadline(monkeypatch):
-    client = FakeClient()
-    run(monkeypatch, client, planning_state(WATCH))
-    p = prompt_of(client)
+    p = rn.build_prompt(planning_state(WATCH))
     assert "stock today: 1 of 1 listed SKUs are CRITICAL right now" in p
     assert "alert WATCH" in p and "NOT urgent for the event yet" in p
     assert "order-by date: 2027-01-02 (82 days left to place the order)" in p
 
 
 def test_non_critical_stock_is_not_reported_as_a_problem(monkeypatch):
-    client = FakeClient()
-    run(monkeypatch, client, planning_state(WATCH, critical=False))
-    assert "none of the 1 listed SKUs is critical" in prompt_of(client)
+    assert "none of the 1 listed SKUs is critical" in rn.build_prompt(planning_state(WATCH, critical=False))
 
 
 def test_event_chunks_show_lift_not_a_fake_similarity(monkeypatch):
-    client = FakeClient()
-    run(monkeypatch, client, planning_state(WATCH))
-    p = prompt_of(client)
+    p = rn.build_prompt(planning_state(WATCH))
     assert "selected by Ramadan lift table: expected lift 3.5x" in p
     assert "Relevance: 1.000" not in p
 
@@ -197,9 +189,7 @@ def test_retrieval_path_confidence_formula_unchanged(monkeypatch):
 def test_sales_line_shows_observed_event_lift_not_other_peaks(monkeypatch):
     state = planning_state(WATCH)
     state["sales_signals"][0].update({"event_name": "Ramadan", "observed_event_lift": 1.9, "peak_period": "ramadan"})
-    client = FakeClient()
-    run(monkeypatch, client, state)
-    p = prompt_of(client)
+    p = rn.build_prompt(state)
     assert "observed Ramadan lift in past years: 1.9x" in p
     assert "peaks during" not in p
 
@@ -207,9 +197,7 @@ def test_sales_line_shows_observed_event_lift_not_other_peaks(monkeypatch):
 def test_observed_range_line_and_rule_keep_expected_and_observed_apart(monkeypatch):
     state = planning_state(WATCH)
     state["sales_signals"][0].update({"event_name": "Ramadan", "observed_event_lift": 1.9})
-    client = FakeClient()
-    run(monkeypatch, client, state)
-    p = prompt_of(client)
+    p = rn.build_prompt(state)
     assert "Observed Ramadan lift in past years across these SKUs: 1.9x to 1.9x" in p
     assert "an expectation, not a past result" in p
     assert "Never call the expected multiplier a past, observed or historical lift" in rn.SYSTEM_PROMPT
