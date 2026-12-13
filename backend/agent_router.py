@@ -71,7 +71,7 @@ router = APIRouter(tags=["agent"])
 
 CACHE_TTL_SECONDS = int(os.getenv("AGENT_CACHE_TTL", "3600"))
 # Bump when node logic, prompts or the response shape change (old cached answers then stop matching).
-CACHE_VERSION = os.getenv("AGENT_CACHE_VERSION", "p4-headnoun-4")
+CACHE_VERSION = os.getenv("AGENT_CACHE_VERSION", "p4-headnoun-5")
 
 
 def _cache_key(query: str) -> str:

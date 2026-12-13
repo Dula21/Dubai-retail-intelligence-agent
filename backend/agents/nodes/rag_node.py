@@ -227,10 +227,22 @@ def _stem(term: str) -> str:
     return term
 
 
+# A trailing "for/with/in ..." phrase describes the buyer or use, not the product ("linen shirt FOR MEN",
+# "ring light FOR TIKTOK"). The head noun is taken from the words BEFORE the first such marker. Added after set A
+# showed 2/28 correct answers rejected because the last word was the phrase noun (post-hoc fix, see PHASE4_RESULTS).
+_PHRASE_MARKERS = {"for", "with", "in", "from", "to", "مع", "في", "من", "على", "الى", "عن"}
+
+
+def _is_phrase_marker(w: str) -> bool:
+    return w in _PHRASE_MARKERS or (w.startswith("لل") and len(w) > 3)   # للرجال, للضيوف: "for the ..."
+
+
 def _head_nouns(query: str) -> list[str]:
     """One head noun per script present in the query (stemmed, normalised). [] if no content word is left."""
     words = []
     for w in _WORD.findall(_norm(query)):
+        if words and _is_phrase_marker(w):
+            break
         if w.isdigit() or any(ch.isdigit() for ch in w):
             continue
         if len(w) < 3 or w in _STOPWORDS or w in _NOISE:
