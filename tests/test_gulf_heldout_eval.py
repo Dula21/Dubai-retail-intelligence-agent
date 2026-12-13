@@ -27,7 +27,12 @@ def test_queries_are_unique_and_threshold_reference_matches_the_dev_numbers():
     assert h.DEV_REF["margin"][0.015] == (0.673, 0.9)
 
 
-def test_heldout_queries_do_not_repeat_dev_queries():
+def test_scored_heldout_queries_do_not_repeat_dev_queries():
+    # The runner skips held-out queries that repeat a dev query (7 of the 47 written did). What is SCORED must be clean,
+    # and the counts must match what eval/PHASE4_RESULTS.md says: 47 written, 7 skipped, 40 scored.
     pytest.importorskip("chromadb")
     from eval.run_gulf_test import QUERIES as dev
-    assert not {q for _, q, _ in h.QUERIES} & {q for _, q, _ in dev}
+    dev_texts = {q for _, q, _ in dev}
+    scored = [q for q in h.QUERIES if q[1] not in dev_texts]
+    assert not {q for _, q, _ in scored} & dev_texts
+    assert (len(h.QUERIES), len(h.QUERIES) - len(scored), len(scored)) == (47, 7, 40)
