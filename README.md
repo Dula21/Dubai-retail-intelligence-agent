@@ -132,7 +132,8 @@ The 0.72 cosine floor does not discriminate on this catalogue: 16 of 16 not-in-c
 (see `eval/RESULTS.md`). Routing uses the margin between the best product and the next *different* product (variants
 collapsed). Fallback needs both a small margin and the queried entity absent from the top results.
 The threshold is 0.015 for e5-small (it was 0.01 for e5-large; the smaller models give larger margins, so the same number catches fewer wrong results).
-*Limit:* the threshold was read off the queries it was evaluated on (59 Gulf queries plus 16 not-in-catalogue); a held-out set is needed.
+A head-noun gate (query's product noun must appear in the top-1 name or category) sits beside it, because a large margin on a wrong product slipped past the "both conditions" rule.
+*Limit:* the threshold was read off the queries it was evaluated on; on a held-out set it kept 81% of correct answers and caught 74% of wrong or absent queries (dev: 67% / 90%). The gate has no sight of qualifiers and misses Arabic broken plurals. Details: `eval/PHASE4_RESULTS.md`.
 
 ### Field-type fallback split
 Factual fields (SKU counts, stock, prices) use a hard fallback: uncertain retrieval returns "insufficient data" and
@@ -260,6 +261,7 @@ Measured on sets written by the AI assistant, not by a Gulf speaker: see [eval/P
 - **Gulf routing.** Arabic text is normalised and matched as whole words with prefixes. A reorder needs a stock-state word, so "أبغى أطلب عباية" (a shopping request) is a search.
   Intent accuracy on a set scored once: 33/38. Known misses are listed in the results file.
 - **Price limits in the query** ("under AED 200", "أقل من ٢٠٠ درهم") are parsed into a metadata filter; before, only the request field was honoured.
+- **Retrieval margin threshold, held-out check:** on new queries the 0.015 margin rule keeps 81% of correct answers and catches 74% of wrong or absent queries (dev set: 67% / 90%, optimistic because the threshold was read off it). 5 of 20 absent queries still returned a confident wrong product, so a **head-noun gate** was added (the query's product noun must appear in the top-1 name or category). On a fresh set scored once it flagged 3 of the 4 confident-wrong absent queries and wrongly blocked 1 of 22 correct answers; it cannot see qualifiers ("black leather jacket" passes on "jacket"). Details and limits: [eval/PHASE4_RESULTS.md](eval/PHASE4_RESULTS.md).
 
 ## Production bugs found and fixed
 
