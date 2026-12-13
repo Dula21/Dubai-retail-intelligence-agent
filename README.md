@@ -248,7 +248,7 @@ in the project decision log.
 
 ---
 
-## Phase 4: Arabic and Gulf dialect (in progress)
+## Phase 4: Arabic and Gulf dialect (code-complete; native-speaker review open)
 
 Measured on sets written by the AI assistant, not by a Gulf speaker: see [eval/PHASE4_RESULTS.md](eval/PHASE4_RESULTS.md). Not yet "full dialect support".
 
@@ -261,7 +261,12 @@ Measured on sets written by the AI assistant, not by a Gulf speaker: see [eval/P
 - **Gulf routing.** Arabic text is normalised and matched as whole words with prefixes. A reorder needs a stock-state word, so "أبغى أطلب عباية" (a shopping request) is a search.
   Intent accuracy on a set scored once: 33/38. Known misses are listed in the results file.
 - **Price limits in the query** ("under AED 200", "أقل من ٢٠٠ درهم") are parsed into a metadata filter; before, only the request field was honoured.
+- **Arabic labels and right-to-left layout on the Ask page.** SKU codes and dates stay as unbreakable left-to-right tokens inside Arabic text; the reasoning trace stays in English and is labelled as such.
 - **Retrieval margin threshold, held-out check:** on new queries the 0.015 margin rule keeps 81% of correct answers and catches 74% of wrong or absent queries (dev set: 67% / 90%, optimistic because the threshold was read off it). 5 of 20 absent queries still returned a confident wrong product, so a **head-noun gate** was added (the query's product noun must appear in the top-1 name or category). On a fresh set scored once it flagged 3 of the 4 confident-wrong absent queries and wrongly blocked 1 of 22 correct answers; it cannot see qualifiers ("black leather jacket" passes on "jacket"). Details and limits: [eval/PHASE4_RESULTS.md](eval/PHASE4_RESULTS.md).
+
+**Phase 4 limits, stated plainly.** Every query set and every Arabic string was written by the AI assistant, not a Gulf speaker, so the figures above are optimistic and
+"full Gulf dialect support" is not claimed. Query sets are small (about 40 queries, 20-37 per gate test). The head-noun gate cannot see qualifiers or Arabic broken plurals.
+Rule-based routing misses phrasings nobody wrote down; next architectural step at scale is a small trained classifier on logged real queries.
 
 ## Production bugs found and fixed
 
@@ -338,7 +343,7 @@ announced; the catalogue has no festival-specific products yet (diyas, sweet box
 
 ## Tests
 
-369 tests across: Phase 1 retrieval and data checks, synthetic-data invariants, real-CSV inventory checks, intent and
+308 tests across: Phase 1 retrieval and data checks, synthetic-data invariants, real-CSV inventory checks, intent and
 routing, calendar seasonality, the recommendation node (fake model client), the quantity engine and its backtest invariants, the reorder trigger, the override rules and audit log (through the real Alembic migration), the event-planning route end to end on real
 data, sales-event analysis, the API layer (null relevance for calendar-selected SKUs, cache version, health), the RAG
 node with the real retriever, the real-retriever smoke cases, stale-index detection (fake embedder, real Chroma), and the per-node timing wrapper.
@@ -366,7 +371,7 @@ Third project in a production AI engineering portfolio targeting a full-time AI 
 | 1 | Bilingual RAG over the product catalogue | Complete |
 | 2 | LangGraph agentic loop, event planning | Complete |
 | 3 | Autonomous reorder engine: quantities, calibrated confidence, human override, audit log, dashboard | Complete |
-| 4 | Arabic dialect polish and bilingual response generation | In progress: Arabic output, Gulf routing and price limits done; native-speaker review open |
+| 4 | Arabic dialect polish and bilingual response generation | Code-complete: Arabic and English code-written answers, Gulf routing, price limits, Arabic UI, head-noun retrieval gate (369 tests). Open: native Gulf speaker review of the Arabic and the query sets |
 
 *Started: August 2026 · GitHub: github.com/Dula21*
 
