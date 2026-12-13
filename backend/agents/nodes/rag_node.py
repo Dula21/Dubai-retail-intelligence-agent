@@ -198,6 +198,67 @@ def _entity_present(query: str, sku_refs: list[str], results: list[dict]) -> boo
     return any(t in haystack for t in terms)
 
 
+# ── Head-noun gate ─────────────────────────────────────────────────────────────
+# _entity_present() asks "does ANY query word appear ANYWHERE in the top-3 text?". That let "gold necklace" pass on
+# "Serving Tray Gold" (the word "gold") and "laptop Dell" on "Laptop Stand". This gate asks the stricter question:
+# does the query's PRODUCT NOUN appear in the top-1 product's name or category (not its tags/description)?
+# Head noun: English = last content word ("gold necklace" -> necklace); Arabic = first content word after the
+# article ("عقد ذهب" -> عقد). A query mixing scripts has one head per script and passes if any head matches.
+# Measured on a fresh query set written before this code existed: see eval/PHASE4_RESULTS.md.
+_NOISE = {
+    "aed", "dirham", "dirhams", "dhs", "under", "over", "below", "above", "less", "than", "more", "between",
+    "cheap", "best", "good", "new", "show", "find", "looking", "want", "please", "some", "any", "all",
+    "درهم", "دراهم", "تحت", "فوق", "اقل", "اكثر", "رخيص", "رخيصه", "احسن", "افضل", "ابغي", "ابي", "ابغى", "بغيت",
+    "ودي", "عندكم", "عندك", "وين", "شنو", "فيه", "ممكن", "لو", "سمحت",
+}
+_AR_LETTERS = re.compile(r"[؀-ۿ]")
+
+
+def _stem(term: str) -> str:
+    """Very light stemmer: plural/feminine endings only. Enough for 'dresses'/'dress', 'سماعات'/'سماعه'."""
+    if _AR_LETTERS.search(term):
+        for suf in ("ات", "ين", "ون", "ه"):
+            if term.endswith(suf) and len(term) - len(suf) >= 3:
+                return term[: -len(suf)]
+        return term
+    for suf in ("es", "s"):
+        if term.endswith(suf) and len(term) - len(suf) >= 3:
+            return term[: -len(suf)]
+    return term
+
+
+def _head_nouns(query: str) -> list[str]:
+    """One head noun per script present in the query (stemmed, normalised). [] if no content word is left."""
+    words = []
+    for w in _WORD.findall(_norm(query)):
+        if w.isdigit() or any(ch.isdigit() for ch in w):
+            continue
+        if len(w) < 3 or w in _STOPWORDS or w in _NOISE:
+            continue
+        if _AR_LETTERS.search(w) and w.startswith("ال") and len(w) > 4:
+            w = w[2:]
+        words.append(w)
+    ar = [w for w in words if _AR_LETTERS.search(w)]
+    en = [w for w in words if not _AR_LETTERS.search(w)]
+    heads = []
+    if ar:
+        heads.append(_stem(ar[0]))
+    if en:
+        heads.append(_stem(en[-1]))
+    return heads
+
+
+def head_noun_match(query: str, top1: dict) -> bool | None:
+    """True/False: does a head noun of the query appear in the top-1 product's name or category?
+    None when the query has no content word (nothing to check, so the gate stays silent)."""
+    heads = _head_nouns(query)
+    if not heads:
+        return None
+    haystack = _norm(f"{top1.get('name_en', '')} {top1.get('name_ar', '')} {top1.get('category', '')}")
+    stems = {_stem(w) for w in _WORD.findall(haystack)} | set(_WORD.findall(haystack))
+    return any(h in stems for h in heads)
+
+
 def _chunk(r: dict, score: float | None = None) -> RetrievedChunk:
     return RetrievedChunk(
         sku_id=r["sku_id"],
@@ -300,15 +361,17 @@ async def rag_retrieval_node(state: AgentState) -> dict:
         below_floor      = top1 < CONFIDENCE_FLOOR
         uncertain_margin = margin < MARGIN_THRESHOLD
         entity_present   = _entity_present(query, sku_refs, top_results)
+        head_match       = head_noun_match(query, top_results[0]) if not sku_refs else None
 
-        # Both conditions required to trigger the margin fallback (principle 2)
-        fallback = below_floor or (uncertain_margin and not entity_present)
+        # Margin fallback needs BOTH conditions (principle 2). The head-noun gate is a separate, stricter check:
+        # a confident-looking top-1 that does not contain the query's product noun is a wrong product, not an answer.
+        fallback = below_floor or (uncertain_margin and not entity_present) or head_match is False
 
         chunks = [_chunk(r) for r in top_results]
         trace = (
             f"RAG retrieval: top1={top1:.3f}, top2={top2:.3f}, top3={top3:.3f}, "
             f"margin={margin:.3f} (best product vs next different product), "
-            f"entity_present={entity_present}, fallback={'yes' if fallback else 'no'}, "
+            f"entity_present={entity_present}, head_noun_match={head_match}, fallback={'yes' if fallback else 'no'}, "
             f"chunks_returned={len(chunks)}, "
             f"duplicates_removed={len(results) - len(products)}"
             + (f", price filter AED {price_lo or 0:g} to {price_hi:g}" if price_hi is not None and price_kwargs else

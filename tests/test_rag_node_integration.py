@@ -115,11 +115,21 @@ def test_variants_are_collapsed_before_margin():
     # Same-family variants score 0.870 / 0.869; next different product 0.830.
     # Per-SKU top1-top3 would be 0.002 (looks uncertain); per-product margin is 0.040.
     r = FakeRetriever([hit("FSH-0001", 0.870), hit("FSH-0016", 0.869), hit("FSH-0004", 0.830), hit("FSH-0006", 0.820)])
-    out = run("nike shoes", r)   # entity absent, so only the margin can save it
+    out = run("summer dress", r)   # head noun matches the top-1, so only the margin question is being tested
     assert abs(out["retrieval_margin"] - 0.040) < 1e-9
     assert out["fallback_triggered"] is False
     skus = [c["sku_id"] for c in out["retrieved_chunks"]]
     assert skus == ["FSH-0001", "FSH-0004", "FSH-0006"]   # one SKU per product
+
+
+def test_confident_wrong_product_is_caught_by_head_noun_gate():
+    # Patch 09: a clear margin (0.040) used to let "nike shoes" through on a dress. The head noun "shoes" is not
+    # in the top-1 product, so retrieval is treated as a wrong product, not an answer.
+    r = FakeRetriever([hit("FSH-0001", 0.870), hit("FSH-0004", 0.830), hit("FSH-0006", 0.820)])
+    out = run("nike shoes", r)
+    assert out["retrieval_margin"] >= rag_node.MARGIN_THRESHOLD
+    assert out["fallback_triggered"] is True
+    assert "head_noun_match=False" in out["reasoning_trace"][-1]
 
 
 def test_flat_scores_and_missing_entity_fall_back():
