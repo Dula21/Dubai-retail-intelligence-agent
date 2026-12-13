@@ -4,7 +4,7 @@
 > Aims to give sellers who cannot afford a dedicated merchandising manager an autonomous
 > merchandising layer: what to stock, when to order it, and why.
 
-**Status:** Phase 4 in progress (Arabic output, Gulf routing, price limits); Phase 3 complete (forecast-based order quantities, calibrated confidence, autonomous trigger, human override, audit log, Next.js dashboard) · 308 tests passing
+**Status:** Phase 4 code-complete (Arabic output, Gulf routing, price limits, head-noun retrieval gate; no native Gulf speaker review yet); Phase 3 complete (forecast-based order quantities, calibrated confidence, autonomous trigger, human override, audit log, Next.js dashboard) · 369 tests passing
 **Stack:** LangGraph · LangChain · ChromaDB · multilingual-e5-small · Prophet · Groq · FastAPI · PostgreSQL + Alembic · Redis · Next.js · Docker
 **Data:** Synthetic. 500 SKUs, daily sales history, a UAE retail calendar for 2024–2027. See [Dataset](#dataset).
 
@@ -338,7 +338,7 @@ announced; the catalogue has no festival-specific products yet (diyas, sweet box
 
 ## Tests
 
-308 tests across: Phase 1 retrieval and data checks, synthetic-data invariants, real-CSV inventory checks, intent and
+369 tests across: Phase 1 retrieval and data checks, synthetic-data invariants, real-CSV inventory checks, intent and
 routing, calendar seasonality, the recommendation node (fake model client), the quantity engine and its backtest invariants, the reorder trigger, the override rules and audit log (through the real Alembic migration), the event-planning route end to end on real
 data, sales-event analysis, the API layer (null relevance for calendar-selected SKUs, cache version, health), the RAG
 node with the real retriever, the real-retriever smoke cases, stale-index detection (fake embedder, real Chroma), and the per-node timing wrapper.
