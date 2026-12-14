@@ -373,5 +373,5 @@ Third project in a production AI engineering portfolio targeting a full-time AI 
 | 3 | Autonomous reorder engine: quantities, calibrated confidence, human override, audit log, dashboard | Complete |
 | 4 | Arabic dialect polish and bilingual response generation | Code-complete: Arabic and English code-written answers, Gulf routing, price limits, Arabic UI, head-noun retrieval gate (369 tests). Open: native Gulf speaker review of the Arabic and the query sets |
 
-*Started: August 2026 · GitHub: github.com/Dula21*
+*Started: August 2026 · GitHub: github.com/Dula21 Ended : December 2026*
 
