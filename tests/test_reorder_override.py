@@ -236,6 +236,7 @@ def client(repo):
     from backend import agent_router as ar
     app = FastAPI()
     app.include_router(ar.router, prefix="/api/v1/agent")
+    app.dependency_overrides[ar.require_buyer] = lambda: ar.User("Dulasi", "buyer")   # the login itself is tested in test_auth*.py
     run(ar.reorder_repo.persist_new([rec("rec_a", "A"), rec("rec_b", "B")]))
     return TestClient(app)
 
@@ -279,3 +280,10 @@ def test_a_decision_is_refused_with_503_when_the_database_is_down(client, tmp_pa
     db.reset_engine()
     r = client.post("/api/v1/agent/recommendations/rec_a/decision", json={"decision": "approve", "actor": "D"})
     assert r.status_code == 503 and "NOT recorded" in r.json()["detail"]
+
+
+def test_the_decision_actor_comes_from_the_login_not_the_form(client):
+    r = client.post("/api/v1/agent/recommendations/rec_a/decision", json={"decision": "approve", "actor": "mallory"})
+    assert r.status_code == 200 and r.json()["recommendation"]["decided_by"] == "Dulasi"
+    history = client.get("/api/v1/agent/recommendations/rec_a").json()["history"]
+    assert history[-1]["event_type"] == "approved" and history[-1]["actor"] == "Dulasi"

@@ -182,6 +182,9 @@ app.add_middleware(
 from .agent_router import router as agent_router  # noqa: E402
 app.include_router(agent_router, prefix="/api/v1/agent")
 
+from .auth_router import router as auth_router  # noqa: E402
+app.include_router(auth_router, prefix="/api/v1/auth")
+
 
 # ---------------------------------------------------------------------------
 # Request / Response Schemas — Phase 1 search (unchanged)

@@ -40,6 +40,8 @@ hiredis==2.3.2
 sqlalchemy==2.0.31
 asyncpg==0.29.0
 alembic==1.13.2
+argon2-cffi==23.1.0                  # password hashing (login)
+PyJWT==2.8.0                        # signed login tokens
 
 # ── Observability / Config ────────────────────────────────────────────────
 structlog==24.2.0

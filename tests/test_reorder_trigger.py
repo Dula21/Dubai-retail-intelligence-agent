@@ -286,6 +286,7 @@ def _client(monkeypatch, run_scan):
     monkeypatch.setattr(ar.reorder_scan, "run_scan", run_scan)
     app = FastAPI()
     app.include_router(ar.router, prefix="/api/v1/agent")
+    app.dependency_overrides[ar.require_buyer] = lambda: ar.User("Dulasi", "buyer")   # the login itself is tested in test_auth*.py
     return TestClient(app), ar
 
 

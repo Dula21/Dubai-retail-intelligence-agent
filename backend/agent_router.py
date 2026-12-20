@@ -47,11 +47,11 @@ import os
 from datetime import date
 
 import structlog
-from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
 
 from .agents import reorder_repo, reorder_scan
-from services import reorder_db, reorder_override  # top-level `services`: same import path the agents use
+from services import rate_limit, reorder_db, reorder_override  # top-level `services`: same import path the agents use
 from .agents.retail_agent import run_agent
 from .agents.state import SeasonalitySignal
 from .models.agent_models import (
@@ -65,6 +65,7 @@ from .models.agent_models import (
     SeasonalityResponse,
 )
 from .services.intent_classifier import classify_intent, detect_language, is_factual_intent
+from services.auth import User, optional_user, require_buyer  # login: see services/auth.py
 
 logger = structlog.get_logger(__name__)
 router = APIRouter(tags=["agent"])
@@ -98,6 +99,7 @@ async def _get_redis(request: Request):
 async def agent_query(
     body: AgentQueryRequest,
     request: Request,
+    user: User | None = Depends(optional_user),
 ) -> AgentQueryResponse | JSONResponse:
     """
     Main agent endpoint.
@@ -134,6 +136,9 @@ async def agent_query(
             logger.warning("redis_read_failed", error=str(e))
 
     # ── Agent invocation ───────────────────────────────────────────────────
+    # A cache hit costs nothing and is not counted; reaching this line means the LLM is about to be used.
+    await rate_limit.enforce_query_limits(request, redis, is_buyer=user is not None)
+
     try:
         state = await run_agent(
             query=query,
@@ -234,7 +239,7 @@ async def agent_query(
 
 
 @router.post("/scan")
-async def run_reorder_scan(body: ScanRequest | None = None) -> dict:
+async def run_reorder_scan(body: ScanRequest | None = None, user: User = Depends(require_buyer)) -> dict:
     """
     Run the autonomous reorder scan now. The same scan runs on a timer (REORDER_SCAN_INTERVAL_MINUTES) with no
     request at all; this endpoint is for demos, replays (`as_of`) and on-demand refresh after a data upload.
@@ -268,13 +273,13 @@ async def get_recommendation(rec_id: str) -> dict:
 
 
 @router.post("/recommendations/{rec_id}/decision")
-async def decide_recommendation(rec_id: str, body: DecisionRequest) -> dict:
+async def decide_recommendation(rec_id: str, body: DecisionRequest, user: User = Depends(require_buyer)) -> dict:
     """
     Human override: approve, reject, or modify the quantity of a recommendation. The system's own numbers and trace are
     kept; the decision is stored beside them and appended to the audit log. A decision is final.
     """
     try:
-        rec, persisted = await reorder_repo.decide(rec_id, body.decision, body.actor, body.reason, body.quantity)
+        rec, persisted = await reorder_repo.decide(rec_id, body.decision, user.username, body.reason, body.quantity)  # actor comes from the token, never from the form
     except LookupError:
         raise HTTPException(status_code=404, detail=f"no recommendation {rec_id}")
     except reorder_override.OverrideError as exc:

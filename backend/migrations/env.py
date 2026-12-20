@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import create_async_engine
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))        # backend/ -> `services` package
 from services.reorder_db import metadata  # noqa: E402
+import services.auth_db  # noqa: E402,F401  (registers the users table on the same metadata)
 
 config = context.config
 if config.config_file_name is not None:
